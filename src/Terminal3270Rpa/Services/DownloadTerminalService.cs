@@ -284,7 +284,7 @@ public class DownloadTerminalService : IDisposable
 
         var promptMessage = initialMessage;
 
-        for (int attempt = 0; attempt < 3; attempt++)
+        for (int attempt = 0; attempt < 5; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -296,7 +296,7 @@ public class DownloadTerminalService : IDisposable
                 return null;
             }
 
-            AppLogger.Info("Retornando à tela de login para iniciar alteração de senha...");
+            AppLogger.Info($"Tentativa {attempt + 1} de alteração de senha: retornando à tela de login...");
             _driver!.Navigate().GoToUrl(_config.Host);
             Thread.Sleep(1500);
 
@@ -340,14 +340,15 @@ public class DownloadTerminalService : IDisposable
             var (hasMessages, messages) = CheckLoginMessages();
             if (hasMessages)
             {
-                var numericTokens = messages.Where(m => Regex.IsMatch(m, @"\d+")).Distinct().ToList();
-                var nonNumericMessages = messages.Where(m => !Regex.IsMatch(m, @"\d+")).ToList();
+                var pureTokens = messages.Where(IsPureNumericToken).Distinct().ToList();
+                var systemMessages = messages.Where(m => !IsPureNumericToken(m)).Distinct().ToList();
 
-                // Se houve erro de validação da nova senha (sem token numérico), permite tentar outra nova senha
-                if (numericTokens.Count == 0 && nonNumericMessages.Count > 0 && tokenButtons.Count == 0)
+                // Se houve erro de validação da nova senha (ex.: "Nova Senha igual a uma das 3 últimas"),
+                // volta ao login, preenche usuário/senha atual, clica em Alterar Senha e pede outra nova senha.
+                if (IsPasswordChangeRejected(systemMessages) || (pureTokens.Count == 0 && systemMessages.Count > 0 && tokenButtons.Count == 0))
                 {
-                    promptMessage = string.Join(" | ", nonNumericMessages);
-                    AppLogger.Warning($"SERPRO retornou mensagem na troca de senha: {promptMessage}");
+                    promptMessage = string.Join(" | ", systemMessages);
+                    AppLogger.Warning($"SERPRO rejeitou a nova senha: {promptMessage}. Reiniciando fluxo de alteração de senha...");
                     continue;
                 }
 
@@ -369,9 +370,36 @@ public class DownloadTerminalService : IDisposable
         return null;
     }
 
+    private static bool IsPureNumericToken(string text) =>
+        Regex.IsMatch(text.Trim(), @"^\d{4,10}$");
+
+    private static bool IsPasswordChangeRejected(List<string> systemMessages)
+    {
+        string[] rejectionKeywords =
+        [
+            "não foi possível",
+            "nao foi possivel",
+            "autoriza",
+            "igual a uma das",
+            "últimas",
+            "ultimas",
+            "inválid",
+            "invalid",
+            "não confere",
+            "nao confere",
+            "erro",
+            "caracteres",
+            "não permitid",
+            "nao permitid"
+        ];
+
+        return systemMessages.Any(m =>
+            rejectionKeywords.Any(k => m.Contains(k, StringComparison.OrdinalIgnoreCase)));
+    }
+
     private void StoreNumericTokens(List<string> messages)
     {
-        var numericTokens = messages.Where(m => Regex.IsMatch(m, @"\d+")).Distinct().ToList();
+        var numericTokens = messages.Where(IsPureNumericToken).Distinct().ToList();
         if (numericTokens.Count > 0)
         {
             foreach (var msg in numericTokens)
@@ -440,7 +468,11 @@ public class DownloadTerminalService : IDisposable
                 "//*[@id='mensagem']"
             ];
 
-            string[] keywords = ["senha", "usuário", "erro", "token", "expir", "alterar", "vencid", "validade", "renovar"];
+            string[] keywords =
+            [
+                "senha", "usuário", "erro", "token", "expir", "alterar", "vencid", "validade", "renovar",
+                "autoriza", "igual", "últimas", "ultimas", "inválid", "invalid", "não foi possível", "nao foi possivel"
+            ];
             var messages = new List<string>();
 
             foreach (var xpath in tokenXpaths)
@@ -461,10 +493,10 @@ public class DownloadTerminalService : IDisposable
                             continue;
                         }
 
-                        if (Regex.IsMatch(text, @"\d+"))
+                        if (IsPureNumericToken(text))
                         {
                             messages.Add(text);
-                            AppLogger.Info($"Possível token detectado: {text}");
+                            AppLogger.Info($"Token numérico detectado: {text}");
                         }
                         else if (keywords.Any(k => text.Contains(k, StringComparison.OrdinalIgnoreCase)))
                         {

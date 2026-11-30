@@ -22,7 +22,7 @@ public class ChangePasswordDialog : Form
         {
             // Ignora falha ao extrair ícone
         }
-        Size = new Size(460, 315);
+        Size = new Size(470, 335);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
@@ -33,29 +33,31 @@ public class ChangePasswordDialog : Form
         var header = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 58,
+            Height = 76,
             BackColor = Color.FromArgb(180, 83, 9),
             Padding = new Padding(14, 8, 14, 8)
         };
 
         var lblHeaderTitle = new Label
         {
-            Text = "Sua senha expirou",
+            Text = "Alteração de Senha Necessária",
             ForeColor = Color.White,
             Font = new Font("Segoe UI", 11.5F, FontStyle.Bold),
             AutoSize = true,
             Location = new Point(14, 8)
         };
 
+        var formattedMessage = string.IsNullOrWhiteSpace(serproMessage)
+            ? "Defina uma nova senha (máximo 12 caracteres) para continuar."
+            : serproMessage.Replace("\r\n", " — ").Replace("\n", " — ");
+
         var lblHeaderSub = new Label
         {
-            Text = string.IsNullOrWhiteSpace(serproMessage)
-                ? "Defina uma nova senha (máximo 12 caracteres) para continuar."
-                : serproMessage,
+            Text = formattedMessage,
             ForeColor = Color.FromArgb(255, 243, 224),
             Font = new Font("Segoe UI", 8.5F),
             AutoSize = true,
-            MaximumSize = new Size(420, 22),
+            MaximumSize = new Size(430, 40),
             Location = new Point(14, 32)
         };
 
