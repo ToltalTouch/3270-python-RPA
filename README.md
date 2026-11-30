@@ -1,164 +1,95 @@
-# Automação de Terminal 3270 (SERPRO Mainframe) - RPA
+# Automação Terminal 3270 (SERPRO Mainframe) — C# (.NET 8)
 
-Este projeto é uma solução de **RPA (Robotic Process Automation)** desenvolvida em Python para automatizar o processo de autenticação, inicialização, configuração e manutenção de sessão ativa (*keep-alive / anti-timeout*) no **Terminal 3270 (Host On Demand - HOD)** do **SERPRO**.
-
----
-
-## 📌 Visão Geral do Funcionamento
-
-O fluxo de execução do programa contempla as seguintes etapas automáticas:
-
-1. **Solicitação de Credenciais**:
-   - Solicita o CPF e a senha do usuário de forma interativa e segura no terminal (com senha oculta via `getpass`).
-2. **Autenticação Web (Selenium + Edge Driver)**:
-   - Acessa a página de autenticação do SERPRO HOD em modo *headless*.
-   - Preenche as credenciais, submete o formulário e captura eventuais tokens gerados na tela.
-3. **Download e Lançamento do Terminal**:
-   - Realiza o download do arquivo de inicialização da sessão (`.jsp`).
-   - Lança o arquivo no ambiente do sistema operacional (`os.startfile`) para disparar o emulador 3270.
-4. **Tratamento de Janelas e Segurança (PyWinAuto)**:
-   - Detecta e fecha automaticamente a janela de aviso de segurança do Java/Windows.
-   - Trata telas intermediárias (como seleção de impressora no painel de controle, quando aplicável).
-5. **Reconhecimento do Terminal e Inserção de Token (PyAutoGUI)**:
-   - Localiza a janela ativa do Terminal 3270 e a maximiza.
-   - Extrai o identificador da sessão (`AWV`/`AWP`) a partir do título da janela.
-   - Insere o token de autenticação capturado no terminal e confirma com Enter.
-6. **Mecanismo Anti-Timeout (Keep-Alive com Pynput)**:
-   - Mantém a sessão do terminal ativa enviando teclas seguras (`F5`) em intervalos regulares (padrão de 25 segundos, por 10 minutos).
-   - **Detecção de atividade**: se o usuário estiver digitando no terminal, o programa pausa o envio para não interferir na digitação manual.
-7. **Limpeza e Logs**:
-   - Remove arquivos temporários de download com segurança.
-   - Registra todo o histórico detalhado da execução no console e no arquivo `mainframe_automation.log`.
+Aplicação desktop em **C# (.NET 8 / Windows Forms)** para automatizar a autenticação, troca de senha expirada, lançamento e manutenção de sessão ativa (*keep-alive / anti-timeout* em segundo plano) no **Terminal 3270 (IBM Host On-Demand — SERPRO)**.
 
 ---
 
-## 📋 Pré-requisitos de Sistema
+## Principais Recursos
 
-- **Sistema Operacional**: Windows 10 ou 11 (64-bit).
-- **Python**: Versão 3.8 ou superior.
-- **Navegador**: Microsoft Edge instalado.
-- **Edge WebDriver**: O executável `msedgedriver.exe` já está incluído na pasta `app/edgedriver_win64/`. Caso a versão do seu Microsoft Edge seja atualizada, certifique-se de baixar o driver correspondente no portal oficial da Microsoft e substituir o binário existente.
-- **Ambiente Java / HOD**: Configuração do sistema pronta para executar arquivos `.jsp` associados ao Host On Demand do SERPRO.
+### Interface Gráfica (Windows Forms)
+- **Login com CPF e Senha**: inclui opção de exibir/ocultar senha e detecção de erros de autenticação (ex.: *"Senha nao confere"*, *"Usuário não cadastrado"*), exibindo um banner de alerta na própria janela com botão **Tentar Novamente**.
+- **Salvamento local opcional e seguro**: quando marcado, as credenciais são salvas criptografadas via **Windows DPAPI (`CurrentUser`)** exclusivamente no perfil local do usuário (`%LOCALAPPDATA%\Terminal3270Rpa\credentials.dat`) — **nunca** na pasta compartilhada da automação. As credenciais só são gravadas após login bem-sucedido e podem ser removidas a qualquer momento pelo botão **Limpar dados salvos**.
+- **Log em tempo real**: console colorido integrado à janela (`INFO`, `WARNING`, `ERROR`), gravação automática em arquivo local (`%LOCALAPPDATA%\Terminal3270Rpa\logs\mainframe_automation.log`) e atalho para abrir a pasta de logs.
+- **Parada completa do HOD**: ao clicar em **Parar**, a automação é interrompida e **toda a interface do IBM Host On-Demand** (Terminal 3270, janelas e processos Java `javaw`/`jp2launcher` associados) é encerrada automaticamente.
+
+### Troca Automática de Senha Expirada
+- Ao detectar mensagem de senha expirada no portal SERPRO, abre automaticamente a janela **Alterar Senha** ([ChangePasswordDialog.cs](src/Terminal3270Rpa/UI/ChangePasswordDialog.cs)).
+- Compara em tempo real os campos **Nova senha** e **Confirmar senha** (limite de 12 caracteres) e mantém o botão **Trocar Senha** desabilitado enquanto não forem idênticos.
+- Retorna automaticamente à tela de login do SERPRO, preenche CPF e senha atual, clica em **Alterar Senha**, preenche a nova senha e confirmação, clica em **Avançar**, conclui o login e atualiza a senha na tela e no armazenamento local criptografado (se habilitado).
+
+### Atualização Automática do Edge WebDriver
+- Antes de iniciar o navegador, compara a versão do **Microsoft Edge** instalado com o `msedgedriver.exe` local.
+- Caso esteja ausente ou desatualizado, executa silenciosamente `winget upgrade / install Microsoft.EdgeDriver` e sincroniza o binário automaticamente.
+- Se o catálogo do `winget` estiver atrás da versão instalada do Edge ou indisponível, recorre automaticamente ao **Selenium Manager** (embutido no Selenium 4).
+
+### Anti-Timeout em Segundo Plano (Sem Trocar de Janela)
+- Mantém a sessão do Terminal 3270 ativa enviando `F5` diretamente ao maior controle `SunAwtCanvas` (Java AWT do IBM HOD) via `PostMessage` (`WM_ACTIVATE` / `WM_SETFOCUS` lógicos + `WM_KEYDOWN` / `WM_KEYUP`), **sem roubar foco e sem alternar janelas**.
+- Intervalo (padrão **35 segundos**), duração total (padrão **10 minutos**) e modo de execução configuráveis diretamente na interface.
+- Pausa automaticamente o envio caso detecte digitação ativa do usuário dentro do terminal e encerra o loop se a janela do terminal for fechada manualmente.
 
 ---
 
-## 🚀 Instalação e Configuração
+## Estrutura do Projeto
 
-### 1. Clonar ou Acessar o Repositório
+```text
+Terminal3270Rpa.sln
+├── src/
+│   └── Terminal3270Rpa/
+│       ├── Terminal3270Rpa.csproj
+│       ├── Program.cs                        # Ponto de entrada WinForms
+│       ├── Config/
+│       │   └── AppConfig.cs                  # URL, timeouts, keep-alive e caminhos locais (%LOCALAPPDATA%)
+│       ├── Infrastructure/
+│       │   ├── AppLogger.cs                  # Logger thread-safe (arquivo local + evento para UI)
+│       │   ├── EdgeDriverUpdater.cs          # Verificação de versão e atualização via winget / Selenium Manager
+│       │   └── Win32Automation.cs            # P/Invoke Win32 (EnumWindows, PostMessage, SendInput, encerramento HOD)
+│       ├── Services/
+│       │   ├── LocalCredentialStore.cs       # Armazenamento local criptografado com Windows DPAPI
+│       │   ├── DownloadTerminalService.cs    # Selenium Headless Edge, troca de senha expirada, token e .jsp
+│       │   ├── Mainframe3270Automation.cs    # Reconhecimento do terminal, inserção de token e anti-timeout
+│       │   └── Open3270Orchestrator.cs       # Orquestração completa do ciclo de vida e limpeza de temporários
+│       ├── UI/
+│       │   ├── MainForm.cs                   # Janela principal (login, configurações, alertas e log em tempo real)
+│       │   └── ChangePasswordDialog.cs       # Diálogo modal de alteração de senha expirada com validação
+│       └── Drivers/
+│           └── msedgedriver.exe              # EdgeDriver empacotado
+├── .gitignore
+└── README.md
+```
 
-Abra o PowerShell ou Prompt de Comando na pasta do projeto:
+---
 
+## Pré-requisitos
+
+- **Sistema Operacional**: Windows 10 ou 11 (64-bit)
+- **Runtime / SDK**: .NET 8 Desktop Runtime (para executar) ou .NET 8 SDK (para compilar)
+- **Navegador**: Microsoft Edge instalado
+- **WinGet** *(opcional, recomendado)*: utilizado para atualização automática do `Microsoft.EdgeDriver`
+- **Ambiente Java / HOD**: configurado para abrir arquivos `.jsp` do Host On-Demand SERPRO
+
+---
+
+## Como Executar e Publicar
+
+### Executar em desenvolvimento
 ```powershell
-cd c:\PYTHON\3270-python-RPA
+dotnet run --project src\Terminal3270Rpa\Terminal3270Rpa.csproj
 ```
 
-### 2. Criar e Ativar o Ambiente Virtual (Recomendado)
-
+### Compilar em modo Release
 ```powershell
-python -m venv venv
-.\venv\Scripts\Activate.ps1
+dotnet build Terminal3270Rpa.sln -c Release
 ```
 
-*(No Prompt de Comando comum: `venv\Scripts\activate.bat`)*
-
-### 3. Instalar as Dependências
-
-Instale os pacotes Python necessários através do arquivo `requirements.txt`:
-
+### Publicar executável único (Release win-x64)
 ```powershell
-pip install -r requirements.txt
+dotnet publish src\Terminal3270Rpa\Terminal3270Rpa.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true
 ```
 
 ---
 
-## ▶️ Como Executar o Programa
+## Segurança e Dados Locais
 
-### Execução via Python (Desenvolvimento)
-
-Com o ambiente ativado, execute o ponto de entrada principal:
-
-```powershell
-python main.py
-```
-
-Durante a execução:
-1. Digite o **CPF** quando solicitado.
-2. Digite a **Senha** (os caracteres não serão exibidos por segurança).
-3. O robô assumirá o controle em segundo plano, realizando o download, abrindo o terminal e mantendo a sessão ativa.
-
----
-
-## ⚙️ Configurações Customizáveis (`app/config.py`)
-
-No arquivo [app/config.py](file:///c:/PYTHON/3270-python-RPA/app/config.py), você pode ajustar parâmetros como:
-
-- `HOST`: URL do Host On Demand SERPRO (`https://hod.serpro.gov.br/a83016cv/`).
-- `DEFAULT_TIMEOUT` / `ELEMENT_WAIT_TIMEOUT`: Prazos de espera para elementos web e downloads.
-- `SECURITY_CHECK_TIMEOUT`: Tempo limite para interceptar avisos de segurança.
-- `MAX_RETRIES`: Número máximo de tentativas de login e download (padrão: 3).
-- `duracao_total` e `intervalo` (em [app/rpa_3270.py](file:///c:/PYTHON/3270-python-RPA/app/rpa_3270.py)): Tempo total do anti-timeout (padrão: 600 segundos) e intervalo de pulso (padrão: 25 segundos).
-
----
-
-## 📦 Gerando o Executável e o Instalador
-
-### 1. Criar Executável com PyInstaller
-
-Você pode gerar um arquivo `.exe` portátil executando o arquivo em lote:
-
-```powershell
-.\pyinstaller 3270.bat
-```
-
-Ou diretamente via comando:
-
-```powershell
-pyinstaller --onefile --noconfirm --add-data "app;app" main.py
-```
-
-O binário final será gerado no diretório `dist/`.
-
-### 2. Criar Instalador Windows (Inno Setup)
-
-Para distribuir o programa como instalador do Windows:
-1. Abra o arquivo [inno 3270.iss](file:///c:/PYTHON/3270-python-RPA/inno 3270.iss) no [Inno Setup Compiler](https://jrsoftware.org/isinfo.php).
-2. Clique em **Compile** (ou pressione `Ctrl + F9`).
-3. O instalador `Terminal3270Setup.exe` será gerado na pasta `Output/`.
-
----
-
-## 📂 Estrutura de Arquivos
-
-```
-3270-python-RPA/
-│
-├── app/
-│   ├── edgedriver_win64/
-│   │   └── msedgedriver.exe      # Driver do Edge para automação web
-│   ├── __init__.py               # Inicializador do pacote Python
-│   ├── config.py                 # Configurações gerais e logging
-│   ├── credential_manager.py     # Coleta segura de credenciais (CPF/Senha)
-│   ├── download_terminal.py      # Automação Selenium para login e download do .jsp
-│   ├── open_3270.py              # Orquestrador do ciclo de vida e lançamento
-│   └── rpa_3270.py               # RPA desktop, detecção de janelas e anti-timeout
-│
-├── main.py                       # Ponto de entrada da aplicação
-├── requirements.txt              # Dependências do projeto
-├── pyinstaller 3270.bat          # Script de empacotamento com PyInstaller
-├── inno 3270.iss                 # Script de criação de instalador Windows
-└── README.md                     # Documentação do projeto
-```
-
----
-
-## 🔍 Logs e Diagnóstico
-
-- O log de execução é exibido em tempo real no console e salvo simultaneamente em [mainframe_automation.log](file:///c:/PYTHON/3270-python-RPA/mainframe_automation.log).
-- Caso o terminal não seja localizado ou o login falhe, consulte o log para verificar em qual etapa ocorreu a interrupção (ex: timeout de elemento, divergência de versão do WebDriver ou título de janela não reconhecido).
-
----
-
-## 🔒 Segurança e LGPD
-
-- As credenciais de acesso (CPF e senha) são solicitadas em tempo de execução e **não** são salvas em arquivos locais ou em disco.
-- Todos os arquivos temporários baixados durante o processo são excluídos automaticamente após o uso.
+- **Credenciais**: nunca são gravadas na pasta do projeto ou em rede. Quando o usuário opta por salvar, os dados ficam criptografados via DPAPI (`DataProtectionScope.CurrentUser`) em `%LOCALAPPDATA%\Terminal3270Rpa\credentials.dat`, legíveis apenas pela conta Windows do próprio usuário na mesma máquina.
+- **Arquivos temporários**: todos os arquivos `.jsp` baixados são removidos automaticamente após o lançamento do emulador.
+- **Logs**: armazenados localmente em `%LOCALAPPDATA%\Terminal3270Rpa\logs\mainframe_automation.log`, evitando conflitos quando vários usuários executam a ferramenta a partir de uma pasta compartilhada.
