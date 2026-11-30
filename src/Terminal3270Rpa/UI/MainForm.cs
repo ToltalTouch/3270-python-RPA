@@ -48,7 +48,15 @@ public class MainForm : Form
 
     private void InitializeComponent()
     {
-        Text = "Terminal 3270 RPA - SERPRO";
+        Text = "Terminal HOD - SERPRO";
+        try
+        {
+            Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        }
+        catch
+        {
+            // Usa ícone padrão caso não consiga extrair
+        }
         Size = new Size(880, 640);
         MinimumSize = new Size(760, 540);
         StartPosition = FormStartPosition.CenterScreen;

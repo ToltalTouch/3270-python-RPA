@@ -13,7 +13,15 @@ public class ChangePasswordDialog : Form
 
     public ChangePasswordDialog(string serproMessage)
     {
-        Text = "Senha Expirada - Alterar Senha";
+        Text = "Terminal HOD - Alterar Senha Expirada";
+        try
+        {
+            Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        }
+        catch
+        {
+            // Ignora falha ao extrair ícone
+        }
         Size = new Size(460, 315);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;

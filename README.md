@@ -81,9 +81,9 @@ dotnet run --project src\Terminal3270Rpa\Terminal3270Rpa.csproj
 dotnet build Terminal3270Rpa.sln -c Release
 ```
 
-### Publicar executável único (Release win-x64)
+### Publicar executável único autocontido (não exige .NET 8 na máquina do usuário)
 ```powershell
-dotnet publish src\Terminal3270Rpa\Terminal3270Rpa.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true
+dotnet publish src\Terminal3270Rpa\Terminal3270Rpa.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish\win-x64
 ```
 
 ---

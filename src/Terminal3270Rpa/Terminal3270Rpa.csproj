@@ -6,8 +6,10 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <AssemblyName>Terminal3270Rpa</AssemblyName>
+    <AssemblyName>Terminal HOD</AssemblyName>
+    <Product>Terminal HOD</Product>
     <RootNamespace>Terminal3270Rpa</RootNamespace>
+    <ApplicationIcon>Assets\icone_h.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
